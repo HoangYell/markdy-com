@@ -12,7 +12,7 @@
   "devDependencies": {
     "lighthouse": "^13.4.0",
     "typescript": "^5.7.3",
-    "wrangler": "^4.162.0"
+    "wrangler": "^4.169.0"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.5",
