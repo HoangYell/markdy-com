@@ -2,9 +2,9 @@
 
 > ### DOCUMENTATION METADATA
 > - **Status**: Active & Canonical
-> - **Current Version**: v1.6.2
+> - **Current Version**: v1.6.3
 > - **Specification Version**: 1.6.x
-> - **Last Updated**: 2026-11-27
+> - **Last Updated**: 2026-12-04
 > - **Documentation Hub**: <https://markdy.com/docs/>
 > - **Quickstart Command**: `npm install -g @markdy/cli`
 
