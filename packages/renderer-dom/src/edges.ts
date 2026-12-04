@@ -82,8 +82,8 @@ function snapPortToNodeShape(node: PositionedNode, port: Point, neighbor: Point,
   const hw = node.width / 2;
   const hh = node.height / 2;
 
-  const facingRight = neighbor.x > port.x;
-  const facingDown = neighbor.y > port.y;
+  const facingRight = Math.abs(port.x - cx) > 1 ? port.x > cx : neighbor.x > port.x;
+  const facingDown = Math.abs(port.y - cy) > 1 ? port.y > cy : neighbor.y > port.y;
   const isHoriz = Math.abs(port.y - neighbor.y) <= Math.abs(port.x - neighbor.x);
 
   if (node.shape === "diamond") {
@@ -149,6 +149,7 @@ function routeEdgePoints(
   isVerticalTree = false,
   portSlots?: OrthogonalPortSlots,
   groupBoundaries: GroupBoundary[] = [],
+  softObstacles: Rect[] = [],
 ): Point[] {
   if (from.shape === "circle" && to.shape === "circle") return circleBoundaryRoute(from, to);
   if (diagramType === "tree") {
@@ -156,7 +157,7 @@ function routeEdgePoints(
     if (treeRoute) return snapRouteEndpointsToShapes(treeRoute, from, to);
   }
   const protectedHeaders = groupHeaderObstaclesForEdge(groupBoundaries, from.id, to.id);
-  const raw = routeOrthogonal(boxRect(from), boxRect(to), routeObstacles, bounds, lane, portSlots, protectedHeaders);
+  const raw = routeOrthogonal(boxRect(from), boxRect(to), routeObstacles, bounds, lane, portSlots, protectedHeaders, softObstacles);
   return snapRouteEndpointsToShapes(raw, from, to);
 }
 
@@ -458,6 +459,7 @@ export function createEdgeRuntime(
   isVerticalTree = false,
   portSlots?: OrthogonalPortSlots,
   groupBoundaries: GroupBoundary[] = [],
+  softObstacles: Rect[] = [],
 ): EdgeRuntime {
   ensureDefs(svg, theme, sceneId);
   const color = theme.edges[kind] ?? theme.edges.request ?? theme.accent;
@@ -465,7 +467,7 @@ export function createEdgeRuntime(
   const isSelfLoop = from.id === to.id;
   const points = isSelfLoop
     ? dedupePoints(selfLoopPath(from, bounds))
-    : dedupePoints(routeEdgePoints(from, to, routeObstacles, bounds, lane, diagramType, isVerticalTree, portSlots, groupBoundaries));
+    : dedupePoints(routeEdgePoints(from, to, routeObstacles, bounds, lane, diagramType, isVerticalTree, portSlots, groupBoundaries, softObstacles));
   const d = toPathD(points, 14, existingPaths);
   const len = polylineLength(points);
 
@@ -620,12 +622,12 @@ function groupHeaderLabelObstacles(groupBoundaries: GroupBoundary[]): Rect[] {
   const rects: Rect[] = [];
   for (const gb of groupBoundaries) {
     if (!gb.label) continue;
-    const labelW = Math.max(54, gb.label.length * 6.8 + 20);
+    const pillW = Math.min(Math.max(48, gb.width - 16), Math.max(54, gb.label.trim().length * 7.6 + 24));
     rects.push({
-      x1: gb.x + 10,
-      y1: gb.y + 6,
-      x2: gb.x + 14 + labelW + 4,
-      y2: gb.y + 32,
+      x1: gb.x + 8,
+      y1: gb.y + 2,
+      x2: gb.x + 14 + pillW,
+      y2: gb.y + 34,
     });
   }
   return rects;
@@ -889,7 +891,8 @@ export function buildCueAnimations(
     const from = nodeById.get(edge.from);
     const to = nodeById.get(edge.to);
     if (!from || !to) continue;
-    const routeObstacles = [...allNodeRects, ...edgeLabels.map((l) => inflateRect(l, 6))];
+    const routeObstacles = nodes.filter((n) => n.id !== from.id && n.id !== to.id).map(boxRect);
+    const softObstacles = edgeLabels.map((l) => inflateRect(l, 6));
     const lane = nextEdgeLane(edgeLanes, from, to);
     const runtime = createEdgeRuntime(
       svg,
@@ -908,6 +911,7 @@ export function buildCueAnimations(
       isVertical,
       portSlotsByEdge.get(edge),
       groupBoundaries,
+      softObstacles,
     );
     placedPaths.push(runtime.points);
     if (runtime.labelRect) edgeLabels.push(inflateRect(runtime.labelRect, 8));
@@ -1045,7 +1049,8 @@ export function buildCueAnimations(
       const from = nodeById.get(seg.from);
       const to = nodeById.get(seg.to);
       if (!from || !to) continue;
-      const routeObstacles = [...allNodeRects, ...placedLabels.map((l) => inflateRect(l, 4))];
+      const routeObstacles = nodes.filter((n) => n.id !== from.id && n.id !== to.id).map(boxRect);
+      const softObstacles = placedLabels.map((l) => inflateRect(l, 4));
       const lane = nextEdgeLane(laneByPair, from, to);
       const labelObstacles = [...allNodeRects, ...groupHeaderLabelObstacles(groupBoundaries), ...placedLabels];
       const matchedEdge = cue.edgeId ? edgeById.get(cue.edgeId) : edges.find((edge) =>
@@ -1074,6 +1079,7 @@ export function buildCueAnimations(
           isVertical,
           matchedEdge ? portSlotsByEdge.get(matchedEdge) : undefined,
           groupBoundaries,
+          softObstacles,
         );
         placedPaths.push(runtime.points);
         if (runtime.labelRect) placedLabels.push(runtime.labelRect);
@@ -1192,7 +1198,8 @@ export function buildStructuralEdgeAnimations(
     const from = nodeById.get(edge.from);
     const to = nodeById.get(edge.to);
     if (!from || !to) continue;
-    const routeObstacles = [...allNodeRects, ...placedLabels.map((l) => inflateRect(l, 4))];
+    const routeObstacles = nodes.filter((n) => n.id !== from.id && n.id !== to.id).map(boxRect);
+    const softObstacles = placedLabels.map((l) => inflateRect(l, 4));
     const lane = nextEdgeLane(laneByPair, edge.from, edge.to);
     const labelObstacles = [...allNodeRects, ...groupHeaderObstacles, ...placedLabels];
     const runtime = createEdgeRuntime(
@@ -1212,6 +1219,7 @@ export function buildStructuralEdgeAnimations(
       isVertical,
       portSlotsByEdge.get(edge),
       groupBoundaries,
+      softObstacles,
     );
     placedPaths.push(runtime.points);
     if (runtime.labelRect) placedLabels.push(runtime.labelRect);

@@ -1314,4 +1314,67 @@ beat step4 "4. Render Diagram":
     diagram.destroy();
     container.remove();
   });
+
+  it("connects horizontally overlapping flowchart nodes to pill targets without slicing across the pill body", () => {
+    const container = document.createElement("div");
+    Object.defineProperty(container, "clientWidth", { value: 1024, configurable: true });
+    Object.defineProperty(container, "clientHeight", { value: 768, configurable: true });
+    document.body.appendChild(container);
+
+    const code = `
+scene "Pill Port Sanity" theme=paper type=flowchart
+service LeftWorker "Asyncio / uvloop (Event Loop)"
+service RightWorker "ThreadPool (Blocking I/O)"
+end Result "Optimal Architecture"
+beat main:
+  LeftWorker -> Result "deliver sub-ms p99"
+  RightWorker -> Result "fallback worker pool"
+`;
+    const diagram = createDiagram({ container, code, autoplay: false });
+    diagram.pause();
+    diagram.seek(diagram.duration());
+
+    const plan = (container as any).__markdyPlan;
+    const resultNode = plan.nodes.find((n: any) => n.id === "Result");
+    const edgePath = container.querySelector<SVGPathElement>('[data-edge-path="LeftWorker_Result"]');
+    expect(edgePath).not.toBeNull();
+    const d = edgePath?.getAttribute("d") ?? "";
+    const nums = d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    const endX = nums[nums.length - 2];
+    // Endpoint must not flip across the entire pill to the far right edge
+    expect(endX).toBeLessThan(resultNode.x + resultNode.width - 20);
+
+    diagram.destroy();
+    container.remove();
+  });
+
+  it("does not recurse infinitely when viewport resizes near orientation thresholds", () => {
+    const container = document.createElement("div");
+    let width = 820;
+    Object.defineProperty(container, "clientWidth", { get: () => width, configurable: true });
+    Object.defineProperty(container, "clientHeight", { value: 0, configurable: true });
+    document.body.appendChild(container);
+
+    const code = `
+scene "Resize Hysteresis" theme=paper
+service A "Service Alpha"
+service B "Service Beta"
+service C "Service Gamma"
+service D "Service Delta"
+beat main:
+  A -> B -> C -> D
+`;
+    const diagram = createDiagram({ container, code, responsiveLayout: true });
+    expect(() => {
+      for (const w of [820, 790, 760, 810, 780, 1200, 480, 960]) {
+        width = w;
+        for (const cb of resizeCallbacks) cb();
+        const rafs = animationFrameCallbacks.splice(0);
+        for (const raf of rafs) raf(performance.now());
+      }
+    }).not.toThrow();
+
+    diagram.destroy();
+    container.remove();
+  });
 });

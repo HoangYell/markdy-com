@@ -518,7 +518,7 @@ const homepageStructuredData = [
     <!-- Mobile Drawer Menu -->
     <div id="mobile-nav-drawer" class="mobile-nav-drawer" hidden>
       <div class="mobile-drawer-inner">
-        <a href="/examples/" class="mobile-nav-link mobile-nav-highlight">🎨 Architecture Gallery (29 Blueprints)</a>
+        <a href="/examples/" class="mobile-nav-link mobile-nav-highlight">🎨 Architecture Gallery ({FULL_GALLERY_REGISTRY.length} Blueprints)</a>
         <a href="/convert/" class="mobile-nav-link">🔄 Convert Diagrams to Markdy</a>
         <a href="#prompt-tutorial" class="mobile-nav-link">🤖 AI Prompt Tutorial</a>
         <a href="#layouts" class="mobile-nav-link">🎨 17 Layouts &amp; Themes</a>
@@ -2259,7 +2259,10 @@ markdy check-all ./docs/diagrams</code></pre>
   .hero-stage-content {
     position: relative;
     z-index: 3;
+    width: 100%;
     max-width: 660px;
+    min-width: 0;
+    box-sizing: border-box;
     padding: 3.5rem 3rem 3.25rem;
     display: flex;
     flex-direction: column;
@@ -2347,6 +2350,8 @@ markdy check-all ./docs/diagrams</code></pre>
     display: flex;
     flex-direction: column;
     gap: 0.55rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .preset-label {
@@ -2434,6 +2439,8 @@ markdy check-all ./docs/diagrams</code></pre>
 
   .prompt-tutorial-inner {
     padding: 1.6rem 1.75rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .prompt-tutorial-header {
@@ -2543,6 +2550,8 @@ markdy check-all ./docs/diagrams</code></pre>
     gap: 0.75rem;
     flex-wrap: wrap;
     margin-bottom: 0.75rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .tools-shelf-label {
@@ -2557,6 +2566,8 @@ markdy check-all ./docs/diagrams</code></pre>
     display: flex;
     gap: 0.4rem;
     flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .ai-tool-chip {

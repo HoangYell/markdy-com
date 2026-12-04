@@ -675,4 +675,70 @@ beat main:
     const overlapY = Math.min(g1.y + g1.height, g2.y + g2.height) - Math.max(g1.y, g2.y);
     expect(overlapX > 0 && overlapY > 0).toBe(false);
   });
+
+  it("handles groups that intentionally share a bridge node without layout width inflation", () => {
+    const source = `
+scene "Shared Gateway Topology" theme=paper layout=LR
+service User "User"
+gateway GW "Shared Gateway"
+service Ingest "Ingest"
+service Vector "Vector Store"
+service Query "Query Service"
+service Cache "Semantic Cache"
+
+group ingest_plane "Ingestion": User GW Ingest Vector
+group query_plane "Retrieval": User GW Query Cache
+
+beat main:
+  User -> GW -> Ingest -> Vector
+  GW -> Query -> Cache
+`;
+    const plan = compile(parse(source));
+    expect(plan.meta.width).toBeLessThanOrEqual(2560);
+    expect(plan.meta.height).toBeLessThanOrEqual(1800);
+    expect(plan.groupBoundaries).toHaveLength(2);
+  });
+
+  it("gives swimlane tiers clear vertical corridors with zero group box overlap", () => {
+    const source = `
+scene theme=paper type=swimlane
+group client_lane "Client Tier": WebApp MobileApp
+group edge_lane "Edge Tier": WAF Gateway
+group domain_lane "Domain Tier": OrderSvc PaymentSvc InventorySvc
+
+browser WebApp "Web"
+browser MobileApp "Mobile"
+gateway WAF "WAF"
+gateway Gateway "Gateway"
+service OrderSvc "Orders"
+service PaymentSvc "Payments"
+service InventorySvc "Inventory"
+
+beat main:
+  WebApp -> WAF -> Gateway -> OrderSvc -> PaymentSvc
+  OrderSvc -> InventorySvc
+`;
+    const plan = compile(parse(source));
+    const lanes = [...plan.groupBoundaries].sort((a, b) => a.y - b.y);
+    expect(lanes).toHaveLength(3);
+    for (let i = 1; i < lanes.length; i++) {
+      const prevBottom = lanes[i - 1].y + lanes[i - 1].height;
+      expect(lanes[i].y).toBeGreaterThan(prevBottom + 16);
+    }
+  });
+
+  it("indents vertical TB trees by at least 48px per depth level", () => {
+    const source = `
+scene "Tree" theme=paper type=tree layout=TB
+service Root "Root"
+service Child "Child"
+database Leaf "Leaf"
+beat main:
+  Root -> Child -> Leaf
+`;
+    const plan = compile(parse(source));
+    const byId = new Map(plan.nodes.map((n) => [n.id, n]));
+    expect(byId.get("Child")!.x - byId.get("Root")!.x).toBeGreaterThanOrEqual(48);
+    expect(byId.get("Leaf")!.x - byId.get("Child")!.x).toBeGreaterThanOrEqual(48);
+  });
 });
