@@ -413,4 +413,42 @@ describe("routeTreeEdgePoints", () => {
     expect(horizSegments.length).toBeGreaterThan(0);
     expect(horizSegments.every((y) => y < protectedHeaders[0].y1)).toBe(true);
   });
+
+  it("keeps same-lane bypass detours local instead of vaulting over unrelated swimlanes", () => {
+    const orderSvc = boxRect({ x: 160, y: 400, width: 180, height: 76 });
+    const paymentSvc = boxRect({ x: 420, y: 400, width: 180, height: 76 });
+    const inventorySvc = boxRect({ x: 680, y: 400, width: 180, height: 76 });
+    const unrelatedTop = boxRect({ x: 420, y: 100, width: 180, height: 76 });
+
+    const route = routeOrthogonal(
+      orderSvc,
+      inventorySvc,
+      [paymentSvc, unrelatedTop],
+      BOUNDS,
+      0,
+    );
+    const minY = Math.min(...route.map((p) => p.y));
+    // Bypass clears paymentSvc locally without jumping above unrelatedTop (y = 100)
+    expect(minY).toBeGreaterThan(unrelatedTop.y2);
+  });
+
+  it("steers around soft label obstacles without sacrificing solid node avoidance", () => {
+    const src = boxRect({ x: 100, y: 200, width: 160, height: 76 });
+    const dst = boxRect({ x: 420, y: 200, width: 160, height: 76 });
+    const labelObstacle = { x1: 290, y1: 224, x2: 390, y2: 252 };
+
+    const route = routeOrthogonal(
+      src,
+      dst,
+      [],
+      BOUNDS,
+      0,
+      undefined,
+      [],
+      [labelObstacle],
+    );
+    // Avoids straight line through labelObstacle at y=238 by routing cleanly around it
+    const straightThrough = route.every((p) => Math.abs(p.y - 238) < 2);
+    expect(straightThrough).toBe(false);
+  });
 });

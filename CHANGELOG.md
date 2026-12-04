@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-04
+
+### Fixed
+- **Group Collision Separation & Swimlane Corridors (`@markdy/core`)**: Fixed `separateGroupCollisions` to skip groups that intentionally share a bridge node, detect interleaved `ranksOverlap` intervals so concurrent groups separate perpendicular to topological flow without horizontal layout explosions, enforce same-rank spacing after group shifts, expand swimlane tier height with `effectiveTitleBand` alignment for clear inter-lane corridors, and increase vertical (`TB`) tree indentation (`indentStep = 56`).
+- **Orientation Hysteresis, Orthogonal Bypass & Pill Port Snapping (`@markdy/renderer-dom`)**: Prevented `scaleScene` relayout recursion with `scaleScene(false)` and tighter orientation hysteresis bands; scoped horizontal/vertical obstacle bypasses via `localObstacleBandY`/`localObstacleBandX` so detours clear nearby blockers without vaulting unrelated swimlanes; added `softObstacles` penalties for placed edge label plates; guarded elbow turns against overlapping node intervals; refined `headerPenalty` for terminal top-port drops into target groups; and anchored `snapPortToNodeShape` direction checks to node centers so `pill`, `diamond`, and `circle` ports never flip across the node interior.
+- **Studio Topbar & Mobile/Tablet Gallery Polish (`@markdy/website`)**: Tightened desktop topbar spacing on `/playground/` so the status pill stays untruncated at `1440px`, removed duplicate emoji markup on the Paste control, replaced hardcoded `29` blueprint counts with live registry counts on `/` and `/playground/`, kept mobile/tablet canvas headers single-row, and fixed CSS Grid `min-width: 0` and `grid-auto-rows: max-content` constraints so blueprint cards render cleanly without clipping or horizontal overflow across `375px` and `768px`.
+
 ## [1.6.2] - 2026-11-27
 
 ### Fixed

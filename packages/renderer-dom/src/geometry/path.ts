@@ -578,6 +578,65 @@ function slotTurnOffset(
   return forwardSign * round1(-distFromCenter * 10);
 }
 
+function rectsNearlyEqual(a: Rect, b: Rect): boolean {
+  return (
+    Math.abs(a.x1 - b.x1) < 0.5 &&
+    Math.abs(a.y1 - b.y1) < 0.5 &&
+    Math.abs(a.x2 - b.x2) < 0.5 &&
+    Math.abs(a.y2 - b.y2) < 0.5
+  );
+}
+
+/** Expands a Y-band locally across obstacles overlapping [minX, maxX] so detours hop over nearby blockers without jumping unrelated swimlanes. */
+function localObstacleBandY(
+  obstacles: Rect[],
+  minX: number,
+  maxX: number,
+  seedMinY: number,
+  seedMaxY: number,
+  margin = 28,
+): { minY: number; maxY: number } {
+  let minY = seedMinY;
+  let maxY = seedMaxY;
+  const relevant = obstacles.filter((o) => o.x2 > minX && o.x1 < maxX);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const o of relevant) {
+      if (o.y2 >= minY - margin && o.y1 <= maxY + margin) {
+        if (o.y1 < minY) { minY = o.y1; changed = true; }
+        if (o.y2 > maxY) { maxY = o.y2; changed = true; }
+      }
+    }
+  }
+  return { minY, maxY };
+}
+
+/** Expands an X-band locally across obstacles overlapping [minY, maxY] so vertical detours clear nearby blockers cleanly. */
+function localObstacleBandX(
+  obstacles: Rect[],
+  minY: number,
+  maxY: number,
+  seedMinX: number,
+  seedMaxX: number,
+  margin = 28,
+): { minX: number; maxX: number } {
+  let minX = seedMinX;
+  let maxX = seedMaxX;
+  const relevant = obstacles.filter((o) => o.y2 > minY && o.y1 < maxY);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const o of relevant) {
+      if (o.x2 >= minX - margin && o.x1 <= maxX + margin) {
+        if (o.x1 < minX) { minX = o.x1; changed = true; }
+        if (o.x2 > maxX) { maxX = o.x2; changed = true; }
+      }
+    }
+  }
+  return { minX, maxX };
+}
+
 /**
  * Intelligently generates orthogonal routes between source and target rectangles
  * with obstacle avoidance, natural port selection, and minimal bends.
@@ -590,6 +649,7 @@ export function routeOrthogonal(
   lane = 0,
   portSlots?: OrthogonalPortSlots,
   protectedHeaders: Rect[] = [],
+  softObstacles: Rect[] = [],
 ): Point[] {
   const laneShift = laneOffset(lane);
   const sourceCenter = rectCenter(sourceRect);
@@ -632,7 +692,7 @@ export function routeOrthogonal(
 
     if (Math.abs(sX - tX) < 1) {
       candidates.push([sPort, tPort]);
-    } else {
+    } else if (targetRect.y1 >= sourceRect.y2 + 12) {
       const turnShift = slotTurnOffset(portSlots?.sourceLane, laneShift, 1);
       const midY = round1(clamp((sPort.y + tPort.y) / 2 + turnShift, sPort.y + 8, tPort.y - 8));
       candidates.push([
@@ -665,16 +725,15 @@ export function routeOrthogonal(
     }
 
     // Left/Right corridor bypass around intermediary nodes
-    let minObstacleX = Math.min(sourceRect.x1, targetRect.x1);
-    let maxObstacleX = Math.max(sourceRect.x2, targetRect.x2);
-    for (const o of allObstacles) {
-      if (o.y2 > sourceRect.y2 && o.y1 < targetRect.y1) {
-        minObstacleX = Math.min(minObstacleX, o.x1);
-        maxObstacleX = Math.max(maxObstacleX, o.x2);
-      }
-    }
-    const bypassXLeft = Math.max(16, minObstacleX - 24 - Math.abs(laneShift));
-    const bypassXRight = Math.min(bounds.width - 16, maxObstacleX + 24 + Math.abs(laneShift));
+    const bandX1A = localObstacleBandX(
+      allObstacles,
+      sourceRect.y2,
+      targetRect.y1,
+      Math.min(sourceRect.x1, targetRect.x1),
+      Math.max(sourceRect.x2, targetRect.x2),
+    );
+    const bypassXLeft = Math.max(16, bandX1A.minX - 24 - Math.abs(laneShift));
+    const bypassXRight = Math.min(bounds.width - 16, bandX1A.maxX + 24 + Math.abs(laneShift));
     candidates.push([
       sPort,
       { x: sPort.x, y: sPort.y + 12 },
@@ -709,7 +768,7 @@ export function routeOrthogonal(
 
     if (Math.abs(sX - tX) < 1) {
       candidates.push([sPort, tPort]);
-    } else {
+    } else if (sourceRect.y1 >= targetRect.y2 + 12) {
       const turnShift = slotTurnOffset(portSlots?.sourceLane, laneShift, -1);
       const midY = round1(clamp((sPort.y + tPort.y) / 2 + turnShift, tPort.y + 8, sPort.y - 8));
       candidates.push([
@@ -720,16 +779,15 @@ export function routeOrthogonal(
       ]);
     }
 
-    let minObstacleX = Math.min(sourceRect.x1, targetRect.x1);
-    let maxObstacleX = Math.max(sourceRect.x2, targetRect.x2);
-    for (const o of allObstacles) {
-      if (o.y1 < sourceRect.y2 && o.y2 > targetRect.y1) {
-        minObstacleX = Math.min(minObstacleX, o.x1);
-        maxObstacleX = Math.max(maxObstacleX, o.x2);
-      }
-    }
-    const bypassXLeft = Math.max(16, minObstacleX - 28 - Math.abs(laneShift));
-    const bypassXRight = Math.min(bounds.width - 16, maxObstacleX + 28 + Math.abs(laneShift));
+    const bandX1B = localObstacleBandX(
+      allObstacles,
+      targetRect.y1,
+      sourceRect.y2,
+      Math.min(sourceRect.x1, targetRect.x1),
+      Math.max(sourceRect.x2, targetRect.x2),
+    );
+    const bypassXLeft = Math.max(16, bandX1B.minX - 28 - Math.abs(laneShift));
+    const bypassXRight = Math.min(bounds.width - 16, bandX1B.maxX + 28 + Math.abs(laneShift));
 
     candidates.push([
       { x: sourceRect.x1, y: sourceCenter.y },
@@ -775,7 +833,7 @@ export function routeOrthogonal(
 
     if (Math.abs(sY - tY) < 1) {
       candidates.push([sPort, tPort]);
-    } else {
+    } else if (targetRect.x1 >= sourceRect.x2 + 12) {
       const turnShift = slotTurnOffset(portSlots?.sourceLane, laneShift, 1);
       const rawMidX = (sPort.x + tPort.x) / 2 + turnShift;
       const midX = round1(clamp(rawMidX, sourceRect.x2 + 8, targetRect.x1 - 8));
@@ -785,33 +843,73 @@ export function routeOrthogonal(
         { x: midX, y: tY },
         tPort,
       ]);
-    }
 
-    let minObstacleY = Math.min(sourceRect.y1, targetRect.y1);
-    for (const o of allObstacles) {
-      if (o.x2 > sourceRect.x2 && o.x1 < targetRect.x1) {
-        minObstacleY = Math.min(minObstacleY, o.y1);
+      // Detour around any foreign group header badge intersecting the forward elbow
+      if (protectedHeaders.length > 0) {
+        const minSpanY = Math.min(sY, tY) - 4;
+        const maxSpanY = Math.max(sY, tY) + 4;
+        const blocking = protectedHeaders.filter(
+          (h) => h.x2 >= sourceRect.x2 && h.x1 <= targetRect.x1 && h.y2 >= minSpanY && h.y1 <= maxSpanY,
+        );
+        if (blocking.length > 0) {
+          const leftBound = Math.min(...blocking.map((h) => h.x1));
+          const detourX = round1(clamp(leftBound - 12, sourceRect.x2 + 8, targetRect.x1 - 8));
+          if (Math.abs(detourX - midX) >= 4) {
+            candidates.push([
+              sPort,
+              { x: detourX, y: sY },
+              { x: detourX, y: tY },
+              tPort,
+            ]);
+          }
+          const rightBound = Math.max(...blocking.map((h) => h.x2));
+          const afterHeaderX = round1(clamp(rightBound + 12, sourceRect.x2 + 8, targetRect.x1 - 8));
+          if (Math.abs(afterHeaderX - midX) >= 4) {
+            candidates.push([
+              sPort,
+              { x: afterHeaderX, y: sY },
+              { x: afterHeaderX, y: tY },
+              tPort,
+            ]);
+          }
+        }
       }
     }
-    const bypassYTop = Math.max(16, minObstacleY - 24 - Math.abs(laneShift));
+
+    const bandY2A = localObstacleBandY(
+      allObstacles,
+      sourceRect.x2,
+      targetRect.x1,
+      Math.min(sourceRect.y1, targetRect.y1),
+      Math.max(sourceRect.y2, targetRect.y2),
+    );
+    const bypassYTop = Math.max(16, bandY2A.minY - 24 - Math.abs(laneShift));
     candidates.push([
       { x: sourceCenter.x, y: sourceRect.y1 },
       { x: sourceCenter.x, y: bypassYTop },
       { x: targetCenter.x, y: bypassYTop },
       { x: targetCenter.x, y: targetRect.y1 },
     ]);
+    const bypassYBottom = Math.min(bounds.height - 16, bandY2A.maxY + 24 + Math.abs(laneShift));
+    candidates.push([
+      { x: sourceCenter.x, y: sourceRect.y2 },
+      { x: sourceCenter.x, y: bypassYBottom },
+      { x: targetCenter.x, y: bypassYBottom },
+      { x: targetCenter.x, y: targetRect.y2 },
+    ]);
   } else if (dx <= -20) {
     // 2B. Backward / detour flow (Target is to the left of source)
     const sX = clamp(sourceCenter.x + (lane > 0 ? (lane % 2 === 1 ? 8 : -8) : 0), sourceRect.x1 + 16, sourceRect.x2 - 16);
     const tX = clamp(targetCenter.x + (lane > 0 ? (lane % 2 === 1 ? 8 : -8) : 0), targetRect.x1 + 16, targetRect.x2 - 16);
 
-    let minObstacleY = Math.min(sourceRect.y1, targetRect.y1);
-    for (const o of allObstacles) {
-      if (o.x2 > targetRect.x1 && o.x1 < sourceRect.x2) {
-        minObstacleY = Math.min(minObstacleY, o.y1);
-      }
-    }
-    const highwayYTop = Math.max(16, minObstacleY - 28 - Math.abs(laneShift));
+    const bandY2B = localObstacleBandY(
+      allObstacles,
+      targetRect.x1,
+      sourceRect.x2,
+      Math.min(sourceRect.y1, targetRect.y1),
+      Math.max(sourceRect.y2, targetRect.y2),
+    );
+    const highwayYTop = Math.max(16, bandY2B.minY - 28 - Math.abs(laneShift));
     candidates.push([
       { x: sX, y: sourceRect.y1 },
       { x: sX, y: highwayYTop },
@@ -819,13 +917,7 @@ export function routeOrthogonal(
       { x: tX, y: targetRect.y1 },
     ]);
 
-    let maxObstacleY = Math.max(sourceRect.y2, targetRect.y2);
-    for (const o of allObstacles) {
-      if (o.x2 > targetRect.x1 && o.x1 < sourceRect.x2) {
-        maxObstacleY = Math.max(maxObstacleY, o.y2);
-      }
-    }
-    const highwayYBottom = Math.min(bounds.height - 16, maxObstacleY + 28 + Math.abs(laneShift));
+    const highwayYBottom = Math.min(bounds.height - 16, bandY2B.maxY + 28 + Math.abs(laneShift));
     candidates.push([
       { x: sX, y: sourceRect.y2 },
       { x: sX, y: highwayYBottom },
@@ -833,39 +925,44 @@ export function routeOrthogonal(
       { x: tX, y: targetRect.y2 },
     ]);
 
-    const bias = Math.abs(dy) > 16 ? Math.sign(dy) * 12 : 0;
-    const sY = portSlots
-      ? (portSlots.sourceLane && portSlots.sourceLane.total > 1
-        ? slotPortCoordinate(sourceCenter.y, sourceRect.y1 + 10, sourceRect.y2 - 10, portSlots.sourceLane)
-        : round1(sourceCenter.y))
-      : portCoordinate(sourceCenter.y, sourceRect.y1 + 10, sourceRect.y2 - 10, lane, bias);
-    const tY = portSlots
-      ? (portSlots.targetLane && portSlots.targetLane.total > 1
-        ? slotPortCoordinate(targetCenter.y, targetRect.y1 + 10, targetRect.y2 - 10, portSlots.targetLane)
-        : round1(targetCenter.y))
-      : portCoordinate(targetCenter.y, targetRect.y1 + 10, targetRect.y2 - 10, lane, -bias);
-    const sPortL: Point = { x: sourceRect.x1, y: sY };
-    const tPortR: Point = { x: targetRect.x2, y: tY };
-    const turnShift = slotTurnOffset(portSlots?.sourceLane, laneShift, -1);
-    const midX = round1(clamp((sPortL.x + tPortR.x) / 2 + turnShift, tPortR.x + 8, sPortL.x - 8));
-    candidates.push([
-      sPortL,
-      { x: midX, y: sY },
-      { x: midX, y: tY },
-      tPortR,
-    ]);
+    if (sourceRect.x1 >= targetRect.x2 + 12) {
+      const bias = Math.abs(dy) > 16 ? Math.sign(dy) * 12 : 0;
+      const sY = portSlots
+        ? (portSlots.sourceLane && portSlots.sourceLane.total > 1
+          ? slotPortCoordinate(sourceCenter.y, sourceRect.y1 + 10, sourceRect.y2 - 10, portSlots.sourceLane)
+          : round1(sourceCenter.y))
+        : portCoordinate(sourceCenter.y, sourceRect.y1 + 10, sourceRect.y2 - 10, lane, bias);
+      const tY = portSlots
+        ? (portSlots.targetLane && portSlots.targetLane.total > 1
+          ? slotPortCoordinate(targetCenter.y, targetRect.y1 + 10, targetRect.y2 - 10, portSlots.targetLane)
+          : round1(targetCenter.y))
+        : portCoordinate(targetCenter.y, targetRect.y1 + 10, targetRect.y2 - 10, lane, -bias);
+      const sPortL: Point = { x: sourceRect.x1, y: sY };
+      const tPortR: Point = { x: targetRect.x2, y: tY };
+      const turnShift = slotTurnOffset(portSlots?.sourceLane, laneShift, -1);
+      const midX = round1(clamp((sPortL.x + tPortR.x) / 2 + turnShift, tPortR.x + 8, sPortL.x - 8));
+      candidates.push([
+        sPortL,
+        { x: midX, y: sY },
+        { x: midX, y: tY },
+        tPortR,
+      ]);
+    }
   }
 
   for (const candidate of candidates) {
     const cleaned = cleanCollinearPoints(candidate.map((point) => clampPointToScene(point, bounds)));
     if (cleaned.length === 2 &&
       (cleaned[0].x === cleaned[1].x || cleaned[0].y === cleaned[1].y) &&
-      countPathIntersections(cleaned, allObstacles) === 0) return cleaned;
+      countPathIntersections(cleaned, allObstacles) === 0 &&
+      countPathIntersections(cleaned, protectedHeaders) === 0 &&
+      countPathIntersections(cleaned, softObstacles) === 0) return cleaned;
   }
 
   const blockedCorridors = candidates.map(cleanCollinearPoints);
   // 3. Obstacle-specific bypasses
   for (const obstacle of allObstacles) {
+    if (rectsNearlyEqual(obstacle, sourceRect) || rectsNearlyEqual(obstacle, targetRect)) continue;
     if (!blockedCorridors.some((path) => countPathIntersections(path, [obstacle]) > 0)) continue;
     const bypassYTop = Math.max(16, obstacle.y1 - 18 - Math.abs(laneShift));
     const bypassYBottom = Math.min(bounds.height - 16, obstacle.y2 + 18 + Math.abs(laneShift));
@@ -906,6 +1003,7 @@ export function routeOrthogonal(
   for (const candidate of candidates) {
     const cleaned = cleanCollinearPoints(candidate.map((point) => clampPointToScene(point, bounds)));
     const hits = countPathIntersections(cleaned, allObstacles);
+    const softHits = softObstacles.length > 0 ? countPathIntersections(cleaned, softObstacles) : 0;
     const bends = routeBends(cleaned);
     const length = routeLength(cleaned);
 
@@ -935,13 +1033,18 @@ export function routeOrthogonal(
       }
     }
 
-    // Prefer 0 obstacle hits, keep horizontal segments off foreign group headers, natural port orientation, minimal bends, shortest Manhattan length
+    // Prefer 0 solid node hits, avoid foreign group headers (horizontal + non-terminal vertical segments), avoid label plates softly, then natural ports, minimal bends, shortest length
     let headerPenalty = 0;
     if (protectedHeaders.length > 0) {
       for (let i = 0; i < cleaned.length - 1; i++) {
         const a = cleaned[i];
         const b = cleaned[i + 1];
-        if (Math.abs(a.y - b.y) >= 1) continue;
+        const isVert = Math.abs(a.x - b.x) < 1;
+        const isEndpointPortLeg = isVert && (
+          (i === 0 && Math.abs(a.y - sourceRect.y2) < 1) ||
+          (i === cleaned.length - 2 && Math.abs(b.y - targetRect.y1) < 1)
+        );
+        if (isEndpointPortLeg) continue;
         for (const hz of protectedHeaders) {
           if (segmentIntersectsRect(a, b, hz)) {
             headerPenalty += 16000;
@@ -949,7 +1052,7 @@ export function routeOrthogonal(
         }
       }
     }
-    const score = hits * 1000000 + headerPenalty + portPenalty + bends * 500 + length;
+    const score = hits * 1000000 + headerPenalty + softHits * 8000 + portPenalty + bends * 500 + length;
     if (score < bestScore) {
       bestScore = score;
       best = cleaned;

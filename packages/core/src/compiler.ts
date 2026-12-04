@@ -556,31 +556,38 @@ function alignRankItems(
     const boundsOf = (members: string[]) => {
       const rects = members.map((id) => byId.get(id)).filter((n): n is PositionedNode => Boolean(n));
       if (rects.length === 0) return null;
+      const memberRanks = rects.map((n) => ranks.get(n.id) ?? 0);
       return {
         x1: Math.min(...rects.map((n) => n.x)) - GROUP_PAD,
         y1: Math.min(...rects.map((n) => n.y)) - GROUP_PAD - 12,
         x2: Math.max(...rects.map((n) => n.x + n.width)) + GROUP_PAD,
         y2: Math.max(...rects.map((n) => n.y + n.height)) + GROUP_PAD,
-        avgRank: rects.reduce((s, n) => s + (ranks.get(n.id) ?? 0), 0) / rects.length,
+        minRank: Math.min(...memberRanks),
+        maxRank: Math.max(...memberRanks),
+        avgRank: memberRanks.reduce((s, r) => s + r, 0) / rects.length,
         nodes: rects,
       };
     };
 
-    for (let pass = 0; pass < groupList.length; pass++) {
+    for (let pass = 0; pass < groupList.length * 2; pass++) {
       let moved = false;
       for (let aIdx = 0; aIdx < groupList.length; aIdx++) {
         for (let bIdx = aIdx + 1; bIdx < groupList.length; bIdx++) {
           const bA = boundsOf(groupList[aIdx].members);
           const bB = boundsOf(groupList[bIdx].members);
           if (!bA || !bB) continue;
+          // Groups that intentionally share a member node (e.g. shared gateway/worker) cannot be separated
+          const sharesMember = bA.nodes.some((n) => bB.nodes.includes(n));
+          if (sharesMember) continue;
           const overlapX = Math.min(bA.x2, bB.x2) - Math.max(bA.x1, bB.x1);
           const overlapY = Math.min(bA.y2, bB.y2) - Math.max(bA.y1, bB.y1);
           if (overlapX <= -12 || overlapY <= -12) continue;
 
+          const ranksOverlap = Math.max(bA.minRank, bB.minRank) <= Math.min(bA.maxRank, bB.maxRank);
+
           if (isVertical) {
-            // Separate either horizontally (if sharing rank depth) or vertically (downstream lower group)
             const [first, second] = bA.avgRank <= bB.avgRank ? [bA, bB] : [bB, bA];
-            if (Math.abs(first.avgRank - second.avgRank) < 0.75) {
+            if (ranksOverlap || Math.abs(first.avgRank - second.avgRank) < 0.75) {
               const [leftG, rightG] = (first.x1 + first.x2) <= (second.x1 + second.x2) ? [first, second] : [second, first];
               const shift = Math.ceil(leftG.x2 - rightG.x1 + 20);
               if (shift > 0) {
@@ -590,7 +597,7 @@ function alignRankItems(
             } else {
               const shift = Math.ceil(first.y2 - second.y1 + 20);
               if (shift > 0) {
-                const minMoveRank = Math.min(...second.nodes.map((n) => ranks.get(n.id) ?? 0));
+                const minMoveRank = second.minRank;
                 for (const n of positioned) {
                   if ((ranks.get(n.id) ?? 0) >= minMoveRank && !first.nodes.includes(n)) {
                     n.y = snapGrid(n.y + shift);
@@ -601,7 +608,8 @@ function alignRankItems(
             }
           } else {
             const [first, second] = bA.avgRank <= bB.avgRank ? [bA, bB] : [bB, bA];
-            if (Math.abs(first.avgRank - second.avgRank) < 0.75) {
+            if (ranksOverlap || Math.abs(first.avgRank - second.avgRank) < 0.75) {
+              // Groups share or interleave rank columns: separate vertically to preserve topological L->R flow
               const [topG, botG] = (first.y1 + first.y2) <= (second.y1 + second.y2) ? [first, second] : [second, first];
               const shift = Math.ceil(topG.y2 - botG.y1 + 20);
               if (shift > 0) {
@@ -611,7 +619,7 @@ function alignRankItems(
             } else {
               const shift = Math.ceil(first.x2 - second.x1 + 20);
               if (shift > 0) {
-                const minMoveRank = Math.min(...second.nodes.map((n) => ranks.get(n.id) ?? 0));
+                const minMoveRank = second.minRank;
                 for (const n of positioned) {
                   if ((ranks.get(n.id) ?? 0) >= minMoveRank && !first.nodes.includes(n)) {
                     n.x = snapGrid(n.x + shift);
@@ -624,6 +632,29 @@ function alignRankItems(
         }
       }
       if (!moved) break;
+    }
+
+    // Ensure nodes within the same rank never overlap after perpendicular group shifts
+    for (const ids of byRank.values()) {
+      if (ids.length < 2) continue;
+      const rankNodes = ids.map((id) => byId.get(id)).filter((n): n is PositionedNode => Boolean(n));
+      if (isVertical) {
+        rankNodes.sort((a, b) => a.x - b.x);
+        for (let i = 1; i < rankNodes.length; i++) {
+          const prev = rankNodes[i - 1];
+          const cur = rankNodes[i];
+          const minX = snapGrid(prev.x + prev.width + 24);
+          if (cur.x < minX) cur.x = minX;
+        }
+      } else {
+        rankNodes.sort((a, b) => a.y - b.y);
+        for (let i = 1; i < rankNodes.length; i++) {
+          const prev = rankNodes[i - 1];
+          const cur = rankNodes[i];
+          const minY = snapGrid(prev.y + prev.height + 24);
+          if (cur.y < minY) cur.y = minY;
+        }
+      }
     }
   };
 
@@ -840,7 +871,7 @@ function layoutTree(ast: DiagramAST, edges: RoutedEdge[]): PositionedNode[] {
 
   if (isVertical) {
     // "Căn dọc" — Vertical Portrait Tree Layout: Indented Hierarchy Outline
-    const indentStep = 32;
+    const indentStep = 56;
     const siblingGap = 16;
     const branchGap = 28;
     const titleTop = effectiveTitleBand(ast) + 16;
@@ -1366,7 +1397,8 @@ function layoutSwimlane(ast: DiagramAST, edges: RoutedEdge[]): PositionedNode[] 
   const laneCount = activeLanes.length || 1;
 
   const contentW = ast.meta.width - SAFE * 2;
-  const contentH = ast.meta.height - SAFE - TITLE_BAND - SAFE;
+  const titleBand = effectiveTitleBand(ast);
+  const contentH = ast.meta.height - SAFE - titleBand - SAFE;
   const laneHeight = contentH / laneCount;
   const nodes: PositionedNode[] = [];
 
@@ -1381,7 +1413,7 @@ function layoutSwimlane(ast: DiagramAST, edges: RoutedEdge[]): PositionedNode[] 
       const decl = ast.nodes[id];
       const dims = nodeDims.get(id)!;
       const colX = startX + colIdx * colSpacing + (maxLaneW - dims.width) / 2;
-      const laneY = TITLE_BAND + laneIdx * laneHeight + (laneHeight - dims.height) / 2;
+      const laneY = titleBand + laneIdx * laneHeight + (laneHeight - dims.height) / 2;
       const focal = decl.props.focal === true || decl.props.accent === true;
       nodes.push({
         id,
@@ -2314,7 +2346,7 @@ export function computeAdaptiveDimensions(
 
     if (isVertical) {
       // "Căn dọc" — Portrait / Vertical Tree (Indented Hierarchy Outline)
-      const indentStep = 32;
+      const indentStep = 56;
       const siblingGap = 16;
       const branchGap = 28;
 
@@ -2392,7 +2424,7 @@ export function computeAdaptiveDimensions(
       1,
     );
     const stepX = Math.max(200, maxNodeW + 36);
-    const laneH = Math.max(130, maxNodeH + 54);
+    const laneH = Math.max(196, maxNodeH + GROUP_PAD * 2 + 64);
     const requiredW = Math.max(SAFE * 2 + 140 + maxInLane * stepX, titleW);
     const requiredH = titleBand + SAFE * 2 + laneCount * laneH + bottomBand;
     autoW = Math.max(480, Math.min(2560, requiredW));

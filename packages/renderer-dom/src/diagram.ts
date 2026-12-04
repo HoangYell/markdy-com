@@ -1263,10 +1263,10 @@ export function createDiagram(opts: DiagramOptions): Diagram {
     const { symmetricContentW: relayoutSymmetricW } = computeSymmetricContentSpan(plan, contentBounds);
     viewport.style.aspectRatio = `${relayoutSymmetricW} / ${contentBounds.height}`;
     applyCurrentTime();
-    scaleScene();
+    scaleScene(false);
   }
 
-  function scaleScene(): void {
+  function scaleScene(allowRelayout = true): void {
     const isBrowserLayout = (viewport.clientWidth || container.clientWidth || 0) > 0;
     if (!isBrowserLayout) {
       fitScale = 1;
@@ -1349,13 +1349,13 @@ export function createDiagram(opts: DiagramOptions): Diagram {
           currentOrientation = "portrait";
         } else if (!isHeightConstrained && scoreP.widthScale >= 0.70 && scoreL.widthScale < 0.65) {
           currentOrientation = "portrait";
-        } else if (scoreP.fit > scoreL.fit * 1.25) {
+        } else if (scoreL.widthScale < 0.72 && scoreP.fit > scoreL.fit * 1.25) {
           currentOrientation = "portrait";
         }
       } else {
         if (
           detectedOrientation === "landscape" &&
-          (scoreL.fit >= Math.min(0.85, scoreP.fit) || scoreL.widthScale >= 0.75)
+          (scoreL.fit >= Math.min(0.85, scoreP.fit) || scoreL.widthScale >= 0.78)
         ) {
           currentOrientation = "landscape";
         } else if (scoreL.fit > scoreP.fit * 1.25) {
@@ -1363,7 +1363,7 @@ export function createDiagram(opts: DiagramOptions): Diagram {
         }
       }
 
-      if (currentOrientation !== activeOrientation) {
+      if (allowRelayout && currentOrientation !== activeOrientation) {
         activeOrientation = currentOrientation;
         relayoutOrientation(directionForOrientation(activeOrientation));
         return;

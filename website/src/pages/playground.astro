@@ -191,7 +191,7 @@ const playgroundStructuredData = [
           </button>
           <button id="topbar-paste-btn" class="view-mode-btn view-mode-btn--paste" type="button" title="Paste MarkdyScript from clipboard and render immediately" aria-label="Paste MarkdyScript">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-            <span>📋 Paste</span>
+            <span>Paste</span>
           </button>
         </div>
       </div>
@@ -613,7 +613,7 @@ const playgroundStructuredData = [
         <div class="card-header">
           <div class="card-header-left">
             <span class="panel-kicker">Curated Architecture Models</span>
-            <h3>Showcase Examples Gallery (29 Architecture Blueprints)</h3>
+            <h3>Showcase Examples Gallery ({EXAMPLES.length} Architecture Blueprints)</h3>
           </div>
           <a id="example-source-link" class="source-link" href={EXAMPLES[0].sourceUrl} target="_blank" rel="noopener noreferrer">View source ↗</a>
         </div>
@@ -3358,7 +3358,7 @@ Requirements:
   /* ── Base Layout ─────────────────────────────────────────────────────── */
   .playground-page {
     min-height: 100vh;
-    padding: 0.65rem 1.15rem 2.5rem;
+    padding: 0.65rem 0.9rem 2.5rem;
     background:
       radial-gradient(ellipse 60% 40% at 50% 0%, var(--accent-light), transparent 70%),
       var(--bg-primary);
@@ -3378,8 +3378,8 @@ Requirements:
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.4rem 0.85rem;
+    gap: 0.45rem;
+    padding: 0.38rem 0.65rem;
     margin-bottom: 0.65rem;
     background: var(--bg-secondary);
     border: 1px solid var(--border);
@@ -3390,8 +3390,9 @@ Requirements:
   .topbar-left {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.38rem;
     min-width: 0;
+    flex: 0 1 auto;
   }
 
   .brand {
@@ -3428,25 +3429,27 @@ Requirements:
     height: 18px;
     background: var(--border);
     flex-shrink: 0;
-    margin: 0 0.15rem;
+    margin: 0 0.05rem;
   }
 
   .topbar-nav-links {
     display: flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: 0.08rem;
+    flex-shrink: 0;
   }
 
   .topbar-nav-link {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.2rem 0.48rem;
+    gap: 0.24rem;
+    padding: 0.2rem 0.34rem;
     border-radius: 6px;
     color: var(--text-secondary);
     text-decoration: none;
-    font-size: 0.76rem;
+    font-size: 0.73rem;
     font-weight: 600;
+    white-space: nowrap;
     transition: all 0.14s ease;
   }
 
@@ -3470,14 +3473,16 @@ Requirements:
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.18rem 0.5rem;
+    padding: 0.18rem 0.45rem;
     border-radius: 999px;
     font-size: 0.7rem;
     font-weight: 600;
     border: 1px solid var(--border);
     background: var(--bg-elevated);
     transition: all 0.15s ease;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .status-pill--ok {
@@ -3497,6 +3502,7 @@ Requirements:
     border-radius: 999px;
     background: currentColor;
     box-shadow: 0 0 6px currentColor;
+    flex-shrink: 0;
   }
 
   .status-meta {
@@ -3505,6 +3511,9 @@ Requirements:
     font-family: "JetBrains Mono", monospace;
     padding-left: 0.25rem;
     border-left: 1px solid var(--border);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* View Mode Segmented Control */
@@ -3512,6 +3521,7 @@ Requirements:
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
   }
 
   .view-mode-group {
@@ -3530,16 +3540,16 @@ Requirements:
     background: transparent;
     color: var(--text-secondary);
     font-family: inherit;
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
-    padding: 0.25rem 0.65rem;
+    padding: 0.24rem 0.46rem;
     border-radius: 6px;
     cursor: pointer;
     transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
     white-space: nowrap;
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 0.26rem;
   }
 
   .view-mode-btn svg {
@@ -3580,7 +3590,8 @@ Requirements:
   .topbar-right {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.35rem;
+    flex-shrink: 0;
   }
 
   .topbar-action-group {
@@ -4020,7 +4031,7 @@ Requirements:
 
   .tool-btn {
     height: 28px;
-    padding: 0 0.55rem;
+    padding: 0 0.46rem;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--bg-secondary);
@@ -5543,6 +5554,8 @@ Requirements:
     box-shadow: var(--shadow-sm);
     display: flex;
     flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .card-header {
@@ -5551,6 +5564,12 @@ Requirements:
     justify-content: space-between;
     margin-bottom: 0.75rem;
     gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .card-header-left {
+    min-width: 0;
+    flex: 1;
   }
 
   .card-header h3 {
@@ -5577,6 +5596,8 @@ Requirements:
     flex-direction: column;
     gap: 0.45rem;
     margin-bottom: 0.65rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .search-input-wrapper {
@@ -5647,11 +5668,13 @@ Requirements:
   .example-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    grid-auto-rows: max-content;
     gap: 0.45rem;
     max-height: 270px;
     overflow-y: auto;
     padding-right: 0.2rem;
     scrollbar-width: thin;
+    min-width: 0;
   }
 
   .example-btn {
@@ -5666,6 +5689,8 @@ Requirements:
     color: var(--text-primary);
     cursor: pointer;
     text-align: left;
+    min-width: 0;
+    max-width: 100%;
     transition: all 0.14s ease;
   }
 
@@ -5685,7 +5710,14 @@ Requirements:
     align-items: center;
     justify-content: space-between;
     width: 100%;
+    min-width: 0;
     gap: 0.35rem;
+  }
+
+  .example-btn-top > div {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
   }
 
   .example-btn strong {
@@ -5695,6 +5727,8 @@ Requirements:
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
+    display: block;
   }
 
   .example-cat-tag {
@@ -5705,6 +5739,7 @@ Requirements:
     padding: 0.05rem 0.3rem;
     border-radius: 4px;
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
   :root[data-theme="dark"] .example-cat-tag {
@@ -6437,9 +6472,12 @@ Requirements:
     }
 
     .status-pill {
-      padding: 0.25rem;
+      width: 22px;
+      height: 22px;
+      padding: 0;
       border-radius: 999px;
-      min-width: unset;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     .playground-page {
@@ -6543,28 +6581,27 @@ Requirements:
     /* Canvas Header Bar */
     .preview-panel-head {
       display: flex !important;
-      flex-direction: column !important;
-      align-items: stretch !important;
-      gap: 0.35rem;
-      padding: 0.35rem 0.55rem !important;
-      min-height: auto !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 0.5rem;
+      padding: 0.4rem 0.65rem !important;
+      min-height: 40px !important;
     }
 
     .canvas-header-left {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      width: 100%;
+      justify-content: flex-start;
+      gap: 0.45rem;
+      flex: 1;
+      min-width: 0;
     }
 
     .canvas-header-actions {
       display: flex !important;
-      width: 100%;
-      overflow-x: auto !important;
-      scrollbar-width: none !important;
-      -webkit-overflow-scrolling: touch;
-      flex-wrap: nowrap !important;
-      padding-bottom: 2px;
+      width: auto;
+      flex-shrink: 0;
       gap: 0.3rem;
     }
 
@@ -6616,6 +6653,10 @@ Requirements:
 
     .gallery-filter-chips::-webkit-scrollbar {
       display: none;
+    }
+
+    .example-list {
+      grid-template-columns: 1fr;
     }
   }
 
